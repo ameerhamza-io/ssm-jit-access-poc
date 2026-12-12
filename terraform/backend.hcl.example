@@ -1,0 +1,6 @@
+# Copy to backend.hcl. The bootstrap/state-backend output "backend_hcl" prints the exact values.
+bucket       = "jit-demo-tfstate-111122223333-us-west-1"
+key          = "ssm-jit-access-poc/terraform.tfstate"
+region       = "us-west-1"
+encrypt      = true
+use_lockfile = true

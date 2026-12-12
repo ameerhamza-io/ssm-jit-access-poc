@@ -1,0 +1,43 @@
+<powershell>
+# First-boot setup: create the local demo user used for Fleet Manager Remote Desktop.
+# The password is read from SSM Parameter Store (SecureString) through the ssm VPC endpoint.
+$ErrorActionPreference = "Stop"
+$logDir = "C:\ProgramData\jit-demo"
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+Start-Transcript -Path "$logDir\user-data.log" -Append
+
+$userName  = "${username}"
+$paramName = "${parameter_name}"
+$region    = "${region}"
+
+# The instance profile and VPC endpoints can take a moment to become usable.
+$password = $null
+for ($i = 1; $i -le 30; $i++) {
+    try {
+        $password = (Get-SSMParameter -Name $paramName -WithDecryption $true -Region $region).Value
+        if ($password) { break }
+    } catch {
+        Write-Output "Attempt $i to read $paramName failed: $($_.Exception.Message)"
+        Start-Sleep -Seconds 20
+    }
+}
+if (-not $password) { throw "Could not read the demo user password from Parameter Store." }
+
+$secure = ConvertTo-SecureString $password -AsPlainText -Force
+if (Get-LocalUser -Name $userName -ErrorAction SilentlyContinue) {
+    Set-LocalUser -Name $userName -Password $secure
+    Write-Output "Updated password for existing user $userName"
+} else {
+    New-LocalUser -Name $userName -Password $secure -FullName "JIT demo user" `
+        -Description "Fleet Manager Remote Desktop demo user" -PasswordNeverExpires | Out-Null
+    Write-Output "Created user $userName"
+}
+
+Add-LocalGroupMember -Group "Remote Desktop Users" -Member $userName -ErrorAction SilentlyContinue
+%{ if make_admin ~}
+Add-LocalGroupMember -Group "Administrators" -Member $userName -ErrorAction SilentlyContinue
+%{ endif ~}
+
+Write-Output "Demo user setup complete."
+Stop-Transcript
+</powershell>

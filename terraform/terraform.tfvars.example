@@ -1,0 +1,22 @@
+# Copy to terraform.tfvars and fill in.
+account_id     = "111122223333"
+region         = "us-west-1"
+project_name   = "jit-demo"
+entry_role_arn = "arn:aws:iam::111122223333:role/your-team-console-role"
+
+# Optional overrides
+# approver_user_name         = "jit-demo-approver"
+# approver_require_mfa       = true
+# permissions_boundary_arn   = "arn:aws:iam::111122223333:policy/your-required-boundary"
+# windows_demo_username      = "jitdemo"
+# windows_demo_user_is_admin = false
+# session_kms_encryption     = true
+# manual_approval_access_hours = 2
+#
+# Fallback if the deny-access policy cannot be created in a standalone account:
+# give the domain controller NO Environment tag so no approval policy matches it.
+# node_tags = {
+#   linux      = { Environment = "nonprod", DomainController = "false" }
+#   windows    = { Environment = "prod",    DomainController = "false" }
+#   windows_dc = { DomainController = "true" }
+# }

@@ -1,0 +1,27 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+.terraform.tfstate.lock.info
+
+# Account-specific inputs (copy from the *.example files)
+terraform/terraform.tfvars
+terraform/backend.hcl
+bootstrap/state-backend/terraform.tfvars
+
+# Local scratch
+.DS_Store
+*.swp
+
+# Never commit
+*.tfvars
+!*.tfvars.example
+*.pem
+*.key
+.env
+.env.*
+.sensitive-terms
