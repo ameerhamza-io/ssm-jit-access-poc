@@ -4,9 +4,15 @@ region         = "us-west-1"
 project_name   = "jit-demo"
 entry_role_arn = "arn:aws:iam::111122223333:role/your-team-console-role"
 
+# Who may approve production access. Use the session name shown by
+# `aws sts get-caller-identity` (assumed-role/<role>/<SESSION-NAME>), usually an email.
+approver_session_names = ["approver@example.com"]
+
+# true  = approvers cannot request access and requesters cannot approve (recommended)
+# false = one person can play both roles (single-person rehearsal only)
+enforce_separation_of_duties = true
+
 # Optional overrides
-# approver_user_name         = "jit-demo-approver"
-# approver_require_mfa       = true
 # permissions_boundary_arn   = "arn:aws:iam::111122223333:policy/your-required-boundary"
 # windows_demo_username      = "jitdemo"
 # windows_demo_user_is_admin = false

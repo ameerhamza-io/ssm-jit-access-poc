@@ -27,7 +27,7 @@ Everything is reproducible with Terraform, apart from a few one-time console ste
 | Target (multi-account) | POC (single account) |
 |---|---|
 | Entra ID (MFA) → IAM Identity Center → permission sets | Team signs in to its existing console role (SSO or identity broker), then **switches role** into purpose-built IAM roles. IAM permissions on those roles are the first gate. |
-| Approver = Identity Center user or group | Approver = dedicated **IAM user** (MFA) that is the only identity allowed to assume the **approver role** |
+| Approver = Identity Center user or group | Approver = **named teammate**. The approver role trusts only that person's team-role session (`aws:userid` = `<role-id>:<session-name>`). No IAM users are created; an organization SCP blocks IAM user creation in the target account anyway. |
 | Workload account: JIT, Fleet Manager, Session Manager | Same, in the demo account, using the **single-account unified console** setup |
 | Network account: endpoints VPC + Transit Gateway | **Interface endpoints inside the workload VPC**; no Transit Gateway |
 | Log Archive account: S3, KMS, organization CloudTrail | S3 + KMS in the demo account. **No new trail**: CloudTrail Event history (or an existing trail) shows the API calls. |
@@ -79,10 +79,12 @@ JIT evaluates policies in a fixed order: **deny-access → auto-approval → man
 |---|---|---|---|
 | `JIT-Demo-Requester` | Team console role (Switch role) | `ReadOnlyAccess` + JIT requester policy. **No `ssm:StartSession`.** | Requests and connects |
 | `JIT-Demo-NoAccess` | Team console role (Switch role) | `ReadOnlyAccess` + explicit deny on JIT and session actions | Can use the account but cannot reach servers |
-| `JIT-Demo-Approver` | **Only** IAM user `jit-demo-approver`, with MFA | `ReadOnlyAccess` + JIT approver policy | Approves or rejects prod requests |
-| `jit-demo-approver` (IAM user) | – | Change own password, manage own MFA, assume the approver role | The approving person |
+| `JIT-Demo-Approver` | **Only** the team-role sessions listed in `approver_session_names` | `ReadOnlyAccess` + JIT approver policy | Approves or rejects prod requests |
 
-- **Requesters cannot approve their own requests.** No one signed in through the team role can assume the approver role.
+- **Requesters cannot approve their own requests.**
+  - Only the listed approver sessions can assume the approver role.
+  - With `enforce_separation_of_duties = true` (default), those same sessions are refused by the requester and no-access roles (`StringNotLike aws:userid`).
+  - Setting it to `false` lets one person rehearse both personas; this is for rehearsals only.
 - **Production rollout:** requester and approver become separate permission sets mapped to separate identity-provider groups, and nobody belongs to both groups.
 - **Trust:** the demo roles trust only the team's console role, not each other. Console **Switch role** always switches from the original signed-in identity, so a full trust mesh isn't needed.
 - **1-hour limit:** switching from one role to another limits sessions to 1 hour.
@@ -150,7 +152,7 @@ terraform/
   modules/network          VPC, subnet, endpoints, SGs
   modules/logging          KMS key, audit bucket, lifecycle, policies
   modules/compute          instances, instance roles, Windows password parameter
-  modules/iam              requester / no-access / approver roles, approver IAM user
+  modules/iam              requester / no-access / approver roles (session-based separation of duties)
   modules/ssm-access       session preferences, JIT policies, RDP recording
   scripts/                 preflight checks, JIT document + RDP recording helpers (AWS CLI)
 ```

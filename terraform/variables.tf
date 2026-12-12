@@ -31,20 +31,24 @@ variable "entry_role_arn" {
   type        = string
 }
 
-variable "approver_user_name" {
-  description = "Name of the IAM user that acts as the approver. Only this user can assume the approver role."
-  type        = string
-  default     = "jit-demo-approver"
+variable "approver_session_names" {
+  description = "Session names (as in 'aws sts get-caller-identity' -> assumed-role/<role>/<SESSION>, usually the user's email) of the people allowed to assume the approver role. Wildcards allowed."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.approver_session_names) > 0
+    error_message = "List at least one approver session name."
+  }
 }
 
 variable "permissions_boundary_arn" {
-  description = "Optional IAM permissions boundary attached to every role and user this stack creates (some accounts require one)."
+  description = "Optional IAM permissions boundary attached to every role this stack creates (some accounts require one)."
   type        = string
   default     = null
 }
 
-variable "approver_require_mfa" {
-  description = "Require MFA on the approver user's session before it can assume the approver role."
+variable "enforce_separation_of_duties" {
+  description = "If true, approver sessions cannot assume the requester/no-access roles, so nobody can approve their own request. Set false ONLY for a single-person rehearsal."
   type        = bool
   default     = true
 }

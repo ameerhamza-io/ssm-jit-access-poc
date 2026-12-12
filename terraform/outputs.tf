@@ -17,19 +17,9 @@ output "switch_role_urls" {
   value       = module.iam.switch_role_urls
 }
 
-output "approver_console_signin_url" {
-  description = "Console sign-in URL for the approver IAM user."
-  value       = "https://${var.account_id}.signin.aws.amazon.com/console"
-}
-
-output "approver_user_name" {
-  value = module.iam.approver_user_name
-}
-
-output "approver_initial_password" {
-  description = "One-time password for the approver user (must be changed at first sign-in). Read with: terraform output -raw approver_initial_password"
-  value       = module.iam.approver_initial_password
-  sensitive   = true
+output "approver_role_arn" {
+  description = "Only the sessions listed in approver_session_names can switch into this role."
+  value       = module.iam.approver_role_arn
 }
 
 output "windows_demo_username" {

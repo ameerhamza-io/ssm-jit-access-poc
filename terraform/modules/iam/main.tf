@@ -2,8 +2,8 @@ variable "name" { type = string }
 variable "account_id" { type = string }
 variable "region" { type = string }
 variable "entry_role_arn" { type = string }
-variable "approver_user_name" { type = string }
-variable "approver_require_mfa" { type = bool }
+variable "approver_session_names" { type = list(string) }
+variable "enforce_separation_of_duties" { type = bool }
 variable "kms_key_arn" { type = string }
 variable "permissions_boundary" {
   type    = string
@@ -17,17 +17,57 @@ locals {
 }
 
 # ===========================================================================
-# Trust: the team's existing console role (e.g. via SSO or an identity broker) can "Switch role"
-# into the Requester and NoAccess roles. The existing role is NOT modified.
-# sts:SetSourceIdentity / sts:TagSession are allowed so that role chaining keeps
-# working if the entry session carries a source identity or session tags.
+# Trust
+# Everyone signs in with the team's existing console role (SSO / identity broker)
+# and then uses "Switch role". That role is NOT modified.
+#
+# An assumed-role session is identified by aws:userid = "<role-unique-id>:<session-name>"
+# (the session name is typically the user's email). We use it to separate duties:
+#   - JIT-Demo-Approver trusts ONLY the sessions listed in approver_session_names
+#   - JIT-Demo-Requester / NoAccess trust every other session of the team role and,
+#     when enforce_separation_of_duties = true, REFUSE the approver sessions
+# => nobody can approve their own request.
+#
+# sts:SetSourceIdentity / sts:TagSession keep role chaining working if the entry
+# session carries a source identity or session tags.
 # ===========================================================================
+data "aws_iam_role" "entry" {
+  name = element(split("/", var.entry_role_arn), length(split("/", var.entry_role_arn)) - 1)
+}
+
+locals {
+  approver_userids = [for n in var.approver_session_names : "${data.aws_iam_role.entry.unique_id}:${n}"]
+}
+
 data "aws_iam_policy_document" "trust_entry_role" {
   statement {
     actions = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
     principals {
       type        = "AWS"
       identifiers = [var.entry_role_arn]
+    }
+    dynamic "condition" {
+      for_each = var.enforce_separation_of_duties ? [1] : []
+      content {
+        test     = "StringNotLike"
+        variable = "aws:userid"
+        values   = local.approver_userids
+      }
+    }
+  }
+}
+
+data "aws_iam_policy_document" "trust_approver" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
+    principals {
+      type        = "AWS"
+      identifiers = [var.entry_role_arn]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:userid"
+      values   = local.approver_userids
     }
   }
 }
@@ -302,47 +342,12 @@ resource "aws_iam_role_policy" "noaccess_deny" {
 }
 
 # ---------------------------------------------------------------------------
-# Approver: a dedicated IAM user is the ONLY principal that can assume the
-# approver role, so nobody signed in through the team role can approve
-# their own request (separation of duties).
+# Approver role: assumable only by the named approver session(s).
 # ---------------------------------------------------------------------------
-resource "aws_iam_user" "approver" {
-  name                 = var.approver_user_name
-  force_destroy        = true
-  permissions_boundary = var.permissions_boundary
-}
-
-resource "aws_iam_user_login_profile" "approver" {
-  user                    = aws_iam_user.approver.name
-  password_reset_required = true
-
-  lifecycle {
-    ignore_changes = [password_reset_required, password_length]
-  }
-}
-
-data "aws_iam_policy_document" "trust_approver_user" {
-  statement {
-    actions = ["sts:AssumeRole", "sts:SetSourceIdentity"]
-    principals {
-      type        = "AWS"
-      identifiers = [aws_iam_user.approver.arn]
-    }
-    dynamic "condition" {
-      for_each = var.approver_require_mfa ? [1] : []
-      content {
-        test     = "Bool"
-        variable = "aws:MultiFactorAuthPresent"
-        values   = ["true"]
-      }
-    }
-  }
-}
-
 resource "aws_iam_role" "approver" {
   name                 = local.approver_role_name
   description          = "JIT demo - approves or rejects access requests to production nodes"
-  assume_role_policy   = data.aws_iam_policy_document.trust_approver_user.json
+  assume_role_policy   = data.aws_iam_policy_document.trust_approver.json
   max_session_duration = 3600
   permissions_boundary = var.permissions_boundary
 }
@@ -358,45 +363,6 @@ resource "aws_iam_role_policy" "approver_jit" {
   policy = data.aws_iam_policy_document.jit_approver.json
 }
 
-# The approver user can: change its own password, manage its own MFA device,
-# and assume the approver role. Nothing else.
-data "aws_iam_policy_document" "approver_user" {
-  statement {
-    sid       = "AssumeApproverRole"
-    actions   = ["sts:AssumeRole"]
-    resources = [aws_iam_role.approver.arn]
-  }
-  statement {
-    sid = "ManageOwnPasswordAndMFA"
-    actions = [
-      "iam:GetUser",
-      "iam:ChangePassword",
-      "iam:GetLoginProfile",
-      "iam:ListMFADevices",
-      "iam:CreateVirtualMFADevice",
-      "iam:EnableMFADevice",
-      "iam:ResyncMFADevice",
-      "iam:DeleteVirtualMFADevice",
-      "iam:DeactivateMFADevice",
-    ]
-    resources = [
-      aws_iam_user.approver.arn,
-      "arn:aws:iam::${var.account_id}:mfa/*",
-    ]
-  }
-  statement {
-    sid       = "ReadAccountPasswordPolicyAndMFAList"
-    actions   = ["iam:GetAccountPasswordPolicy", "iam:ListVirtualMFADevices", "iam:GetAccountSummary"]
-    resources = ["*"]
-  }
-}
-
-resource "aws_iam_user_policy" "approver_user" {
-  name   = "assume-approver-role-and-self-manage"
-  user   = aws_iam_user.approver.name
-  policy = data.aws_iam_policy_document.approver_user.json
-}
-
 locals {
   switch_url = "https://signin.aws.amazon.com/switchrole?account=${var.account_id}&roleName="
 }
@@ -405,15 +371,10 @@ output "requester_role_arn" { value = aws_iam_role.requester.arn }
 output "noaccess_role_arn" { value = aws_iam_role.noaccess.arn }
 output "approver_role_arn" { value = aws_iam_role.approver.arn }
 output "approver_role_name" { value = aws_iam_role.approver.name }
-output "approver_user_name" { value = aws_iam_user.approver.name }
-output "approver_initial_password" {
-  value     = aws_iam_user_login_profile.approver.password
-  sensitive = true
-}
 output "switch_role_urls" {
   value = {
     requester = "${local.switch_url}${aws_iam_role.requester.name}&displayName=JIT-Requester"
     noaccess  = "${local.switch_url}${aws_iam_role.noaccess.name}&displayName=JIT-NoAccess"
-    approver  = "${local.switch_url}${aws_iam_role.approver.name}&displayName=JIT-Approver (sign in as ${aws_iam_user.approver.name} first)"
+    approver  = "${local.switch_url}${aws_iam_role.approver.name}&displayName=JIT-Approver"
   }
 }

@@ -6,7 +6,7 @@
 |---|---|
 | Engineer (requester) | Team role (SSO/broker) → **Switch role** → `JIT-Demo-Requester` |
 | Engineer without JIT permissions | Team role (SSO/broker) → **Switch role** → `JIT-Demo-NoAccess` |
-| Approver | Sign in as IAM user `jit-demo-approver` (with MFA) → **Switch role** → `JIT-Demo-Approver` |
+| Approver (a different person, listed in `approver_session_names`) | Team role (SSO/broker) → **Switch role** → `JIT-Demo-Approver` |
 
 The switch-role links are printed by `terraform output switch_role_urls`. Use a **separate browser profile or private window** for the approver, so both personas can be on screen at the same time.
 

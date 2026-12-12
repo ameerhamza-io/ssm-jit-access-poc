@@ -46,14 +46,14 @@ module "compute" {
 module "iam" {
   source = "./modules/iam"
 
-  name                 = local.name
-  account_id           = var.account_id
-  region               = var.region
-  entry_role_arn       = var.entry_role_arn
-  approver_user_name   = var.approver_user_name
-  approver_require_mfa = var.approver_require_mfa
-  permissions_boundary = var.permissions_boundary_arn
-  kms_key_arn          = module.logging.kms_key_arn
+  name                         = local.name
+  account_id                   = var.account_id
+  region                       = var.region
+  entry_role_arn               = var.entry_role_arn
+  approver_session_names       = var.approver_session_names
+  enforce_separation_of_duties = var.enforce_separation_of_duties
+  permissions_boundary         = var.permissions_boundary_arn
+  kms_key_arn                  = module.logging.kms_key_arn
 }
 
 module "ssm_access" {

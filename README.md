@@ -31,7 +31,7 @@ The whole demo runs in **one AWS account** and uses IAM roles in place of IAM Id
 | `network` | VPC; one private subnet (one AZ); no IGW or NAT; interface endpoints `ssm`, `ssmmessages`, `kms`; S3 gateway endpoint; security groups (instances have **no inbound rules**) |
 | `logging` | KMS key (tagged `SystemsManagerJustInTimeNodeAccessManaged=true`); audit S3 bucket (SSE-KMS, versioned, TLS only, lifecycle rule moving objects to Glacier IR at 90 days and deleting at 365 days); bucket policy for RDP recordings |
 | `compute` | Amazon Linux 2023 (`Environment=nonprod`), Windows Server 2022 app (`Environment=prod`), Windows Server 2022 "DC" (`DomainController=true`); one instance role for Linux and one for Windows; local Windows demo user whose password is in Parameter Store (SecureString) |
-| `iam` | `JIT-Demo-Requester`, `JIT-Demo-NoAccess`, `JIT-Demo-Approver` roles; IAM user `jit-demo-approver` (the only identity that can assume the approver role) |
+| `iam` | `JIT-Demo-Requester`, `JIT-Demo-NoAccess`, `JIT-Demo-Approver` roles. The approver role can be assumed only by the named approver sessions of the team role, and those sessions cannot assume the requester role. No IAM users are created. |
 | `ssm-access` | Session Manager preferences (S3 logging, KMS, timeouts); JIT auto-approval policy (Cedar); JIT manual-approval policy (prod); RDP recording preferences |
 
 ### How access is decided
@@ -42,7 +42,7 @@ Engineer signs in with the team role (SSO/broker) ──Switch role──► JIT
   2. Server tag DomainController = true?             yes ──► Denied
   3. Server tag Environment = nonprod?               yes ──► Auto-approved for 1 hour
   4. Server tag Environment = prod?                  yes ──► Email to approver ──► approve / reject
-     (approver = IAM user jit-demo-approver ──► JIT-Demo-Approver role; requesters cannot approve)
+     (approver = named teammate's team-role session ──► JIT-Demo-Approver role; requesters cannot approve)
 ```
 
 ---
@@ -151,7 +151,6 @@ Useful outputs:
 ```bash
 terraform output instances
 terraform output switch_role_urls
-terraform output -raw approver_initial_password
 terraform output -raw windows_password_command   # prints the command; run it to get the password
 ```
 
@@ -163,13 +162,13 @@ Follow **[docs/bootstrap-runbook.md – Part B](docs/bootstrap-runbook.md#part-b
 2. Create the deny-access policy for domain controllers, or apply the tag fallback.
 3. Check the policies, recording settings and nodes in the console.
 
-### 7. Approver first sign-in
+### 7. Check role switching
 
-1. Open `terraform output approver_console_signin_url`.
-2. Sign in as `jit-demo-approver` with the initial password, then set a new password.
-3. Go to **IAM → Users → jit-demo-approver → Security credentials → Assign MFA device** and register a virtual MFA device.
-4. Sign out, then sign in again with MFA. The approver role requires MFA.
-5. Open the `approver` switch-role URL from `terraform output switch_role_urls`.
+- **Requester** (any team member *not* listed in `approver_session_names`): sign in with the team role and open the `requester` and `noaccess` URLs from `terraform output switch_role_urls`.
+- **Approver** (the teammate listed in `approver_session_names`): sign in with the team role and open the `approver` URL.
+- **Separation of duties:** the approver's attempt to switch into `JIT-Demo-Requester` should fail. So should a requester's attempt to switch into `JIT-Demo-Approver`.
+
+> Your session name is the last part of `aws sts get-caller-identity` → `assumed-role/<role>/<SESSION-NAME>`. If a switch fails unexpectedly, check that the console session uses the same session name as the CLI.
 
 ### 8. Check that the nodes are online
 
@@ -212,11 +211,11 @@ This repository is meant to be shareable, so it contains **no account IDs, names
 - **Commit with a personal (or GitHub noreply) address, never a work email.** Set it for this repo only: `git config user.email "<personal-email>"`. The hook refuses an empty identity, or an email that contains a denylisted term such as a work domain.
 - **Secrets are generated, never typed:**
   - Windows demo password: `random_password` → SSM SecureString (KMS).
-  - Approver password: AWS-generated, must be changed at first sign-in.
-  - Both exist in the **Terraform state**, so the state bucket is private, versioned, encrypted and TLS-only. Never commit state files.
+  - It exists in the **Terraform state**, so the state bucket is private, versioned, encrypted and TLS-only. Never commit state files.
 - **Least privilege:**
   - no standing `ssm:StartSession`;
-  - the approver role can be assumed only by the MFA-protected approver user;
+  - the approver role can be assumed only by named approver sessions, and those sessions cannot request access;
+  - no IAM users or long-term credentials are created;
   - instances have no inbound rules and no public IPs;
   - IMDSv2 is enforced.
 
