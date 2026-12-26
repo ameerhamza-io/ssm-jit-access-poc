@@ -5,6 +5,10 @@ variable "entry_role_arn" { type = string }
 variable "approver_session_names" { type = list(string) }
 variable "enforce_separation_of_duties" { type = bool }
 variable "kms_key_arn" { type = string }
+variable "windows_password_parameter" {
+  description = "Name of the SecureString holding the Windows demo user's password; requesters may read it."
+  type        = string
+}
 variable "permissions_boundary" {
   type    = string
   default = null
@@ -165,6 +169,28 @@ data "aws_iam_policy_document" "jit_requester" {
     sid       = "AllowRecordingAndSessionKeyUse"
     actions   = ["kms:CreateGrant", "kms:GenerateDataKey"]
     resources = [var.kms_key_arn]
+  }
+  # The Windows demo user's password. Reading it grants nothing on its own: the
+  # servers have no inbound path, so RDP is only possible after JIT approval.
+  statement {
+    sid       = "ReadWindowsDemoPassword"
+    actions   = ["ssm:GetParameter", "ssm:GetParameters"]
+    resources = ["arn:aws:ssm:${var.region}:${var.account_id}:parameter${var.windows_password_parameter}"]
+  }
+  statement {
+    sid       = "DecryptWindowsDemoPasswordViaParameterStore"
+    actions   = ["kms:Decrypt"]
+    resources = [var.kms_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ssm.${var.region}.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:PARAMETER_ARN"
+      values   = ["arn:aws:ssm:${var.region}:${var.account_id}:parameter${var.windows_password_parameter}"]
+    }
   }
   statement {
     sid = "QuickSetupDeployments"

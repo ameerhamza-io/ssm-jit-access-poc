@@ -54,6 +54,7 @@ module "iam" {
   enforce_separation_of_duties = var.enforce_separation_of_duties
   permissions_boundary         = var.permissions_boundary_arn
   kms_key_arn                  = module.logging.kms_key_arn
+  windows_password_parameter   = module.compute.windows_password_parameter
 }
 
 module "ssm_access" {

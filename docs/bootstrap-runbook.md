@@ -20,6 +20,8 @@ Do them while screen-recording, so the clip can be used in the demo video as "on
    - **Inventory collection** and **SSM Agent auto-update:** optional; keep the defaults or turn them off for the demo.
 4. **Submit**, then wait until the status is complete (a few minutes).
 
+> **If the setup fails** (check **Diagnose and remediate** / Quick Setup): an existing `AWS-QuickSetup-SSM-LocalExecutionRole` may have no policies. Attach the AWS managed policies `AWSQuickSetupSSMDeploymentRolePolicy` and `AWSQuickSetupSSMDeploymentS3BucketRolePolicy` to it and retry.
+
 What this creates in the account/Region (talk through it on the video):
 
 - IAM roles: `RoleForAutomation`, `RoleForLifecycleManagement`, the diagnosis roles, and others.
@@ -42,12 +44,16 @@ aws iam get-role --role-name SSM-JustInTimeAccessTokenRole --query Role.Arn
 
 ## Part B – after the first `terraform apply`
 
-### B1. Email notifications for the approver
+### B1. Email notifications
 
-1. Systems Manager → **Just-in-time node access** → **Settings** → **Notifications** (email).
-2. Enable email notifications.
-3. Map the approver role **`JIT-Demo-Approver`** to the approver's email address.
-4. Save.
+The email settings are **not** on the Just-in-time node access page:
+
+1. Systems Manager → **Settings** (left menu) → **Just-in-time node access** tab → **Email notifications**.
+2. **Email preferences:** enable "Notify requester…" and "Notify approvers…".
+3. **Contacts → Add user email:** map each role to an address:
+   - `JIT-Demo-Approver` → approver's email (approval requests);
+   - `JIT-Demo-Requester` and `JIT-Demo-NoAccess` → requester's email (status updates).
+4. Save. Emails are sent by Systems Manager (service-linked role), not SNS/SES.
 
 ### B2. Deny-access policy for domain controllers
 
@@ -76,7 +82,7 @@ AWS documents the deny-access policy as organization-wide. Check whether the con
    aws ssm get-document --name SSM-JustInTimeAccessDenyAccessOrgPolicy --region <region> --document-format YAML
    ```
 
-**If the console does not allow a deny-access policy in a standalone account**, use the fallback:
+**Tested result:** a standalone account does **not** offer the deny-access policy (it needs AWS Organizations). Use the fallback:
 
 1. In `terraform/terraform.tfvars`, give the domain controller **no `Environment` tag**:
 

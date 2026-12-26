@@ -91,7 +91,7 @@ JIT evaluates policies in a fixed order: **deny-access → auto-approval → man
 
 ### 3.4 Notifications
 
-Email only. In the JIT settings, the approver role is mapped to the approver's email address (runbook B1).
+Email only. Under Systems Manager → Settings → Just-in-time node access, each role is mapped to an email address (runbook B1).
 
 ## 4. Infrastructure
 
@@ -196,12 +196,13 @@ See [demo-script.md](demo-script.md). In summary:
 
 | Risk | Mitigation |
 |---|---|
-| Deny-access policy may need AWS Organizations | Bootstrap step B2 checks it; tag fallback otherwise |
+| Deny-access policy needs AWS Organizations | Confirmed: not available standalone; tag fallback used (runbook B2) |
 | Exact manual-approval document format is not published by AWS | Format taken from a working provider bug report; if `create-document` rejects it, create the policy in the console and export it with `get-document` |
 | Session preferences apply account and Region wide | Preflight warns if other managed nodes exist; `session_kms_encryption` can be switched off |
 | Unified console setup creates account-level resources | Agreed with the account owner; runbook covers turning it off |
 | Temporary credentials expire during long applies | Refresh and run `terraform apply` again (it carries on from where it stopped) |
-| JIT charges after the 30-day trial | Tear down or disable after the demo |
+| JIT charges after the free trial | Tear down and disable JIT after the demo |
+| Per-app scoping with tag conditions | Tested: not supported on `ssm:StartAccessRequest`; see [findings](findings.md) |
 
 ## 9. References
 
